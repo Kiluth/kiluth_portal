@@ -336,6 +336,7 @@
 		$(document.documentElement).toggleClass("kb-touch", is_touch());
 		listview.page.set_title(frappe.is_mobile() ? __("Tasks") : __("Task Board")); // a phone cuts the longer one
 		kiluth.tasks.tall_controls(listview.page);
+		kiluth.tasks.add_report_menu(listview.page);
 		setup_bar(listview);
 		frappe.db.get_list("Project", { fields: ["name", "project_name", "customer"], limit: 0 }).then((rows) => {
 			// Client first: on a phone the end of this label is what gets cut off.

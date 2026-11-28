@@ -19,6 +19,7 @@
 
 	settings.onload = function (listview) {
 		onload?.(listview);
+		kiluth.tasks.add_report_menu(listview.page);
 		if (listview.view_name === "List" && frappe.is_mobile()) {
 			const render_list = listview.render_list;
 			listview.render_list = function () {

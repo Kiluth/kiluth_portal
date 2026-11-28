@@ -13,7 +13,10 @@ frappe.ui.form.TaskQuickEntryForm = class TaskQuickEntryForm extends frappe.ui.f
 				fieldname: "assignee", fieldtype: "Link", options: "User", label: __("Assignee"), default: frappe.session.user,
 				get_query: () => ({ filters: { enabled: 1, user_type: "System User" } }),
 			},
-			{ fieldname: "due", fieldtype: "Date", label: __("Due") }, // named so the form doesn't take the Task field's label
+			// Optional, so hidden until asked for (Linear: a due date on everything is pressure, not planning).
+			// A client project's task shows it at once. Named "due" so the form doesn't take the Task field's label.
+			{ fieldname: "due", fieldtype: "Date", label: __("Due"), hidden: 1 },
+			{ fieldname: "add_due", fieldtype: "HTML", options: `<a href="#" class="kt-add-due-link">+ ${__("Add due date")}</a>` },
 			{ fieldname: "done_when", fieldtype: "Small Text", label: __("Done when"), max_height: "96px" },
 		];
 	}
@@ -22,6 +25,26 @@ frappe.ui.form.TaskQuickEntryForm = class TaskQuickEntryForm extends frappe.ui.f
 		super.render_dialog();
 		// iPhones zoom the page when a field under 16px takes focus.
 		this.$wrapper.find(".form-control").css("font-size", "16px");
+		this.wire_due();
+	}
+
+	/** Due appears when asked for, or at once when the project has a client. */
+	wire_due() {
+		const dialog = this.dialog;
+		const show = () => {
+			dialog.set_df_property("due", "hidden", 0);
+			dialog.set_df_property("add_due", "hidden", 1);
+			dialog.get_field("due").$input?.trigger("focus");
+		};
+		dialog.get_field("add_due").$wrapper.find(".kt-add-due-link").on("click", (e) => {
+			e.preventDefault();
+			show();
+		});
+		dialog.fields_dict.project.df.onchange = () => {
+			const project = dialog.get_value("project");
+			if (!project) return;
+			frappe.db.get_value("Project", project, "customer").then((r) => r.message?.customer && show());
+		};
 	}
 
 	update_doc() {

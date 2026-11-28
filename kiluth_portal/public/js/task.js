@@ -36,6 +36,9 @@
 			.kt-late { color: var(--kt-high); font-weight: 600; }
 			.kt-person { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 			.kt-nobody { color: var(--kt-high); font-weight: 600; }
+			.kt-adds { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+			.kt-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+			.kt-foot .kt-btn { margin-top: 0; }
 			.kt-flag { margin-top: 14px; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: var(--kt-high); background: var(--kt-high-bg); white-space: pre-line; overflow-wrap: anywhere; }
 			.kt-section { margin-top: 20px; }
 			.kt-section h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; }
@@ -165,8 +168,8 @@
 		panel.find(".kt-title .kt-tap").prop("disabled", title_fixed);
 		frm.set_df_property("subject", "read_only", title_fixed ? 1 : 0);
 		panel.find(".kt-title .kt-tap").on("click", () => ask(frm, __("Title"), "subject", doc.subject, { fieldtype: "Data", reqd: 1 }));
-		panel.find(".kt-due").on("click", () => ask(frm, __("Due"), "exp_end_date", String(doc.exp_end_date || "").slice(0, 10), { fieldtype: "Date" }));
-		panel.find(".kt-pri").on("click", () => kiluth.tasks.pick_one({
+		panel.find(".kt-due, .kt-add-due").on("click", () => ask(frm, __("Due"), "exp_end_date", String(doc.exp_end_date || "").slice(0, 10), { fieldtype: "Date" }));
+		panel.find(".kt-pri, .kt-add-pri").on("click", () => kiluth.tasks.pick_one({
 			head: __("Priority"),
 			title: doc.subject,
 			choices: frappe.meta.get_docfield("Task", "priority").options.split("\n"),
@@ -252,24 +255,33 @@
 		// A finished task is a record. Controls start disabled: setup_edits turns them on
 		// once the server says whether the title may change.
 		const editable = frm.has_perm("write") && !["Completed", "Cancelled"].includes(doc.status);
+		// Optional fields show once they are set (Linear: the tool shapes the work, and a due date on
+		// everything is pressure, not planning). A client project's task always shows its due date.
+		// Priority is hidden at its default, Medium. Unset fields stay one tap away.
+		const show_due = !!String(doc.exp_end_date || "").slice(0, 10) || !!doc.customer;
+		const show_priority = !!doc.priority && doc.priority !== "Medium";
+		const adds = [];
+		if (editable && !show_due) adds.push(`<button type="button" class="kt-btn kt-tap kt-add-due" disabled>+ ${__("Add due date")}</button>`);
+		if (editable && !show_priority) adds.push(`<button type="button" class="kt-btn kt-tap kt-add-pri" disabled>+ ${__("Set priority")}</button>`);
 		const panel = $(`<div class="kt-task">
 			<h1 class="kt-title"><button type="button" class="kt-tap" disabled>${esc(doc.subject)}</button></h1>
 			<div class="kt-id"><code>${esc(doc.name)}</code><button type="button" class="kt-btn kt-copy" aria-label="${esc(__("Copy {0}", [doc.name]))}">${__("Copy")}</button></div>
 			<dl class="kt-facts">
 				${fact(__("Status"), `<button type="button" class="kt-btn kt-status">${esc(__(doc.status))}</button>`)}
 				${fact(__("Assignee"), assignee_html(frm))}
-				${fact(__("Due"), `<button type="button" class="kt-tap kt-due ${editable ? "kt-caret" : ""}" disabled>${due_html(frm)}</button>`)}
-				${fact(__("Priority"), `<button type="button" class="kt-tap kt-pri ${editable ? "kt-caret" : ""}" disabled><span class="kt-chip" data-priority="${esc(doc.priority || "")}">${esc(__(doc.priority || "Low"))}</span></button>`)}
+				${show_due ? fact(__("Due"), `<button type="button" class="kt-tap kt-due ${editable ? "kt-caret" : ""}" disabled>${due_html(frm)}</button>`) : ""}
+				${show_priority ? fact(__("Priority"), `<button type="button" class="kt-tap kt-pri ${editable ? "kt-caret" : ""}" disabled><span class="kt-chip" data-priority="${esc(doc.priority || "")}">${esc(__(doc.priority || "Low"))}</span></button>`) : ""}
 				${fact(__("Project"), `${doc.project ? `<a class="kt-project" href="${frappe.utils.get_form_link("Project", doc.project)}">${esc(doc.project)}</a>` : `<span class="text-muted">${__("No project")}</span>`}${editable ? `<button type="button" class="kt-btn kt-proj">${__("Change")}</button>` : ""}`)}
 				${doc.account_manager ? fact(__("Account Manager"), name_of(doc.account_manager)) : ""}
 				${doc.project_manager ? fact(__("Project Manager"), name_of(doc.project_manager)) : ""}
 			</dl>
+			${adds.length ? `<div class="kt-adds">${adds.join("")}</div>` : ""}
 			${failing ? `<div class="kt-flag">${esc(doc.hygiene_note)}</div>` : ""}
 			${done || editable ? `<div class="kt-section"><h2>${__("Done when")}</h2><button type="button" class="kt-tap kt-done" disabled>${done ? esc(done) : `<span class="kt-unset">${__("Say what done means")}</span>`}</button></div>` : ""}
 			${frappe.utils.html2text(body).trim() || editable ? `<div class="kt-section"><h2><span>${__("Description")}</span>${editable ? `<button type="button" class="kt-btn kt-desc">${__("Edit")}</button>` : ""}</h2><div class="kt-body">${frappe.utils.html2text(body).trim() ? frappe.dom.remove_script_and_style(body) : `<span class="kt-unset">${__("Nothing")}</span>`}</div></div>` : ""}
 			<div class="kt-section"><h2><span>${__("Waits on")}</span><button type="button" class="kt-btn kt-deps">${__("Edit")}</button></h2><div class="kt-waits"></div></div>
 			<div class="kt-section"><h2>${__("Blocks")}</h2><div class="kt-blocks"></div></div>
-			<button type="button" class="kt-btn kt-more"></button>
+			<div class="kt-foot"><button type="button" class="kt-btn kt-more"></button><button type="button" class="kt-btn kt-report">${__("Report a problem")}</button></div>
 		</div>`);
 		frm.page.main.prepend(panel);
 		panel.find(".kt-copy").on("click", () => frappe.utils.copy_to_clipboard(doc.name));
@@ -278,6 +290,8 @@
 			(status) => move(frm, status)
 		));
 		panel.find(".kt-hand").on("click", () => hand_over(frm));
+		panel.find(".kt-report").on("click", () => kiluth.tasks.report_problem());
+		kiluth.tasks.add_report_menu(frm.page);
 		panel.find(".kt-more").on("click", () => set_fold(frm, !frm.page.main.hasClass("kt-folded")));
 		panel.find(".kt-deps").on("click", () => {
 			set_fold(frm, false);
