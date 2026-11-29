@@ -1,9 +1,17 @@
-/* Frappe v16 scrolls the whole desk inside .main-section and sizes it 100vh.
-   On iPhone Safari 100vh is the height with the toolbars hidden, so the bottom
-   of a long form sits behind the toolbar and cannot be scrolled into view.
-   100dvh follows the toolbar, so the last field is reachable. */
-@supports (height: 100dvh) {
+/* Frappe v16 scrolls the whole desk inside .main-section, a box sized 100vh.
+   On iPhone that box is wrong in the home-screen app (standalone) and under the
+   Safari toolbar: the bottom of every long form cannot be reached, and the
+   100dvh override did not fix it (Poom, 2026-11-29). On a phone, let the page
+   itself scroll, as every other site does. The Kanban board keeps its own
+   rule in task_board.js (it is more specific, so it still wins). */
+@media (max-width: 767px) {
+	body {
+		display: block;
+	}
 	.main-section {
-		height: 100dvh;
+		height: auto;
+		overflow-x: clip;
+		overflow-y: visible;
+		scrollbar-gutter: auto;
 	}
 }
