@@ -1,0 +1,9 @@
+/* Frappe v16 scrolls the whole desk inside .main-section and sizes it 100vh.
+   On iPhone Safari 100vh is the height with the toolbars hidden, so the bottom
+   of a long form sits behind the toolbar and cannot be scrolled into view.
+   100dvh follows the toolbar, so the last field is reachable. */
+@supports (height: 100dvh) {
+	.main-section {
+		height: 100dvh;
+	}
+}
