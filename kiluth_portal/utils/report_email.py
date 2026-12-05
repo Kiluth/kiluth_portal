@@ -67,7 +67,7 @@ def email_html(*, title: str, kicker: str, lines: list[str], hero: str, assets: 
 	)
 	attached = ""
 	if attachment:
-		attached = f"""<tr><td class="gut" style="padding:0 40px 40px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #2a2a2a;border-bottom:1px solid #2a2a2a"><tr>
+		attached = f"""<tr><td class="gut" style="padding:0 40px 40px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #2a2a2a"><tr>
 <td style="padding:22px 0;vertical-align:top"><div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#7a7a7a">Attached</div><div class="nolink" style="font-size:16px;padding-top:6px;color:#fff;word-break:break-all"><span style="color:#ffffff;text-decoration:none">{e(attachment)}</span></div></td>
 <td align="right" width="60" style="padding:22px 0;vertical-align:middle;font-size:12px;letter-spacing:.14em;color:#7ee2a8">PDF</td>
 </tr></table></td></tr>"""

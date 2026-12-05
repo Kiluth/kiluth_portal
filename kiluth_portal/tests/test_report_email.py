@@ -31,6 +31,10 @@ check("financial wording", "Hi team," in fin and "Kiluth&#x27;s financial report
 check("financial hero", A + "email/hero-financial.jpg" in fin)
 check("financial attachment", "Kiluth-Financial-Report-2026-09.pdf" in fin)
 check("no button without href", "#fefefe" not in fin)
+# Poom, 5 Dec 2026: "Don't like the double line." The attachment row keeps its top line only; the footer's own top line is the one line below it.
+att = fin[fin.index(">Attached<") - 400:fin.index(">Attached<")]
+check("attachment row has a top line and no bottom line", "border-top:1px solid #2a2a2a" in att and "border-bottom" not in att)
+check("one line between the attachment and the footer", fin[fin.index(">Attached<"):].count("border-top:1px solid") == 1 and "border-bottom" not in fin[fin.index(">Attached<"):])
 check("no gradients", "gradient" not in fin)
 check("link override", "body .email-body a.k" in fin and "@media screen" in fin)
 check("footer", 'href="https://portal.kiluth.com"' in fin and ">Portal<" in fin and "wordmark-dark.png" in fin
