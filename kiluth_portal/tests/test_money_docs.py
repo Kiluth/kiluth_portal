@@ -32,6 +32,8 @@ from kiluth_portal.utils.money_docs import (  # noqa: E402
 	pick_language,
 	tax_id,
 	thai_spans,
+	thai_clusters,
+	wrap_spans,
 )
 
 WORDS_TH = {
@@ -216,6 +218,45 @@ check("no placeholders", "not in the Portal" in text or "[to confirm]" in text, 
 check("thai spans", thai_spans('<p class="x">ใบเสร็จรับเงิน / Receipt ฿9,350</p><style>.a{}</style>'),
 	'<p class="x"><span class="kt">ใบเสร็จรับเงิน </span>/ Receipt <span class="kt">฿</span>9,350</p><style>.a{}</style>')
 check("thai spans keep spaces inside a run", thai_spans("บริษัท คิลุธ จำกัด"), '<span class="kt">บริษัท คิลุธ จำกัด</span>')
+
+# Long lines wrap inside their column; a number never splits (Poom, 9 Dec: "if a line is too
+# long, just cut to the new line"). Inside a number, amount or document ID a space becomes a
+# no-break space and a hyphen a no-break hyphen: same glyph, same width, and no new text run
+# (a <span> moved glyphs by up to 2.5 pt at 300 dpi). Amounts like ฿1,234.00 never break anyway.
+NB, NH = "\u00a0", "\u2011"
+check("wrap: tax ID in one piece", wrap_spans("Tax ID 0105 5682 0019 9 (Head office)"), f"Tax ID 0105{NB}5682{NB}0019{NB}9 (Head office)")
+check("wrap: doc IDs", wrap_spans("No. SAL-QTN-2026-00008, ref KB-2569/12-001 (x)"),
+	f"No. SAL{NH}QTN{NH}2026{NH}00008, ref KB{NH}2569/12{NH}001 (x)")
+check("wrap: amount unchanged", wrap_spans("รวม ฿1,234,567.89"), '<span class="kt">รวม ฿</span>1,234,567.89')
+check("wrap: words without digits stay breakable", wrap_spans("subithailand.com Q-plan well-known"), "subithailand.com Q-plan well-known")
+check("wrap: a minus sign is not joined", wrap_spans("ส่วนลด -10% 12:30"), '<span class="kt">ส่วนลด </span>-10% 12:30')
+check("wrap: range kept whole", wrap_spans("Q1-Q4/2570"), f"Q1{NH}Q4/2570")
+check("wrap: entities untouched", wrap_spans("it&#39;s &amp; 5 - 6"), "it&#39;s &amp; 5 - 6")
+check("wrap: tags and style untouched", wrap_spans('<td class="m-2" style="width:32 mm">1 2</td><style>.a-1{width:3 mm}</style>'),
+	f'<td class="m-2" style="width:32 mm">1{NB}2</td><style>.a-1{{width:3 mm}}</style>')
+long = "-".join(["1234567890"] * 3)
+check("wrap: a number longer than any column may still break", wrap_spans(long), long)
+check("wrap: dates keep the month breakable", wrap_spans("15 Dec 2026"), "15 Dec 2026")
+word = "Supercalifragilisticexpialidocious"
+check("wrap: a word too long for a column gets break points", wrap_spans(f"a {word} b"), f"a {'<wbr>'.join(word)} b")
+check("wrap: a word up to 25 letters is left alone", wrap_spans("Internationalization abc"), "Internationalization abc")
+check("wrap: a URL breaks only in its long pieces", wrap_spans("https://x.com/" + "a" * 30 + "/b"),
+	"https://x.com/" + "<wbr>".join("a" * 30 + "/") + "b")
+check("wrap: an entity stays one piece", wrap_spans("&amp;" + "x" * 30)[:16], "&amp;<wbr>x<wbr>")
+check("wrap: no break points inside tags", wrap_spans('<img src="data:image/png;base64,' + "A" * 60 + '">'),
+	'<img src="data:image/png;base64,' + "A" * 60 + '">')
+th_word = "แมรีแมนูแฟ็คเจอริง"
+check("thai clusters: marks and vowels stay with their letter", thai_clusters(th_word),
+	"แม<wbr>รี<wbr>แม<wbr>นู<wbr>แฟ็<wbr>ค<wbr>เจ<wbr>อ<wbr>ริ<wbr>ง")
+no_breaks = lambda text: []  # noqa: E731
+check("wrap: Thai the breaker can't split gets cluster break points",
+	wrap_spans(th_word * 2, breaks=no_breaks), '<span class="kt">' + "</span><wbr><span class=\"kt\">".join(
+		thai_clusters(th_word * 2).split("<wbr>")) + "</span>")
+dict_words = lambda text: [6, 11, 20, 23, 32]  # noqa: E731  libthai on the sentence below
+sentence = "บริษัทพัฒนาซอฟต์แวร์และที่ปรึกษาด้าน"
+check("wrap: Thai the breaker splits into words is left alone", wrap_spans(sentence, breaks=dict_words),
+	f'<span class="kt">{sentence}</span>')
+check("wrap: short Thai is left alone", wrap_spans(th_word, breaks=no_breaks), f'<span class="kt">{th_word}</span>')
 
 if failures:
 	print("\n".join(failures))

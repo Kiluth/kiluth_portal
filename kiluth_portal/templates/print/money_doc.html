@@ -7,10 +7,14 @@
     Printed at 300 dpi (kiluth_money_dpi, utils/pdf_dpi.py) so Latin and Thai runs
     don't overlap. No letter-spacing anywhere: at 96 dpi it rounded to nothing (the
     PDFs Poom approved); at 300 dpi it shows, cuts the last letter off a right-aligned
-    label ("AMOUN") and pulls Thai tone marks off their letters. -#}
+    label ("AMOUN") and pulls Thai tone marks off their letters.
+    Long lines wrap inside their column (Poom, 9 Dec 2026: "if a line is too long, just
+    cut to the new line"): kiluth_wrap (money_docs.wrap_spans) adds break points inside
+    words too long for a column and keeps numbers whole. No CSS for it: fixed tables and
+    word-wrap made rows taller on documents with no long text (bench, 9 Dec). -#}
 
 {% macro page(m) -%}
-{% filter kiluth_thai %}
+{% filter kiluth_wrap %}
 {{ kiluth_money_dpi() }}
 <style>
 {{ kiluth_money_fonts() }}
