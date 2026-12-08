@@ -26,10 +26,10 @@ def load(n):
 # A made-up, fully filled customer, to show how Billed to grows with the data.
 EXAMPLE = {
 	"en": ({"custom_legal_name": "Example Company Co., Ltd.", "custom_branch": "Head Office", "tax_id": "0105599999999",
-		"custom_thai_documents": 0, "customer_primary_address": "EXAMPLE-EN"},
+		"customer_primary_address": "EXAMPLE-EN"},
 		{"address_line1": "99 Example Tower, 12th Floor, Sukhumvit Road", "city": "Khlong Toei, Bangkok", "pincode": "10110"}),
 	"th": ({"custom_legal_name": "บริษัท ตัวอย่าง จำกัด", "custom_branch": "สำนักงานใหญ่", "tax_id": "0105599999999",
-		"custom_thai_documents": 1, "customer_primary_address": "EXAMPLE-TH"},
+		"customer_primary_address": "EXAMPLE-TH"},
 		{"address_line1": "99 อาคารตัวอย่าง ชั้น 12 ถนนสุขุมวิท", "city": "แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร", "pincode": "10110"}),
 }
 
@@ -74,6 +74,8 @@ def run():
 				("sinv", "MD Invoice Print", "invoice-example-customer-thai", "th")):
 			customer["now"] = EXAMPLE[example] if example else None
 			data = load(key)
+			if example:
+				data["custom_doc_language"] = {"en": "English", "th": "Thai"}[example]
 			doc = real_get_doc(data)
 			html = frappe.get_print(doc.doctype, doc.name, fmt, doc=doc)
 			open(f"{D}/out/{out}.html", "w").write(html)
