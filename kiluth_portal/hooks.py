@@ -54,6 +54,7 @@ jinja = {"methods": [
 	"kiluth_portal.utils.jinja.kiluth_email",
 	"kiluth_portal.utils.jinja.kiluth_money_doc",
 	"kiluth_portal.utils.jinja.kiluth_money_fonts",
+	"kiluth_portal.utils.jinja.kiluth_money_dpi",
 	"kiluth_portal.utils.jinja.kiluth_money_logo",
 ], "filters": ["kiluth_portal.utils.jinja.kiluth_thai"]}
 

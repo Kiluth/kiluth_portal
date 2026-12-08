@@ -3,10 +3,15 @@
     Billed to, a two-column table, the total in words. Labels, dates and words in
     the document's own Language; content as typed. No signatures, no footer. Every fact
     prints once; a missing customer field is left out, not flagged. Values come from
-    utils/money_docs.py. -#}
+    utils/money_docs.py.
+    Printed at 300 dpi (kiluth_money_dpi, utils/pdf_dpi.py) so Latin and Thai runs
+    don't overlap. No letter-spacing anywhere: at 96 dpi it rounded to nothing (the
+    PDFs Poom approved); at 300 dpi it shows, cuts the last letter off a right-aligned
+    label ("AMOUN") and pulls Thai tone marks off their letters. -#}
 
 {% macro page(m) -%}
 {% filter kiluth_thai %}
+{{ kiluth_money_dpi() }}
 <style>
 {{ kiluth_money_fonts() }}
 .print-format { margin-top: 24mm; margin-bottom: 18mm; margin-left: 22mm; margin-right: 22mm; }
@@ -20,7 +25,7 @@
 .kd td.r { padding-right: 0 !important; }
 .kd .r { text-align: right; }
 .kd .mute { color: #8A8A8A; }
-.kd .lbl { font-size: 7.5pt; color: #8A8A8A; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 1.5mm; }
+.kd .lbl { font-size: 7.5pt; color: #8A8A8A; text-transform: uppercase; margin-bottom: 1.5mm; }
 .kd-title td { vertical-align: bottom; }
 .kd-title .t { font-size: 18pt; line-height: 1.1; color: #000; }
 .kd-title .meta { font-size: 9pt; line-height: 1.6; }

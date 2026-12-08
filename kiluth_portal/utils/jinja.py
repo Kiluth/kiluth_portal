@@ -38,6 +38,13 @@ def kiluth_money_fonts():
 	return fonts_css()
 
 
+def kiluth_money_dpi():
+	"""The money layout's marker for wkhtmltopdf at 300 dpi (utils/pdf_dpi.py)."""
+	from kiluth_portal.utils.pdf_dpi import marker
+
+	return marker()
+
+
 def kiluth_money_logo():
 	from kiluth_portal.utils.money_docs import logo_uri
 
