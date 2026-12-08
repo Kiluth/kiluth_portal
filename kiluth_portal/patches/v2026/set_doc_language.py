@@ -4,7 +4,10 @@ Before 2026-12, a customer's "Thai documents" tick chose Thai for all their
 quotations, invoices and receipts. Now each document has its own Language. So
 that no existing document prints differently:
 - a document whose customer had the tick gets Thai;
-- a submitted or cancelled document without the tick gets English (as before);
+- a submitted or cancelled document without the tick gets English (as before),
+  even when its lines have Thai script: the patch keeps old output and never
+  switches a document to Thai on its own. Language is print-only and may change
+  after submit, so a person sets Thai where wanted (SAL-QTN-2026-00008, 9 Dec);
 - a draft without the tick stays empty: it pre-fills on its next save, and
   until then prints by the same rule (utils/money_docs.pick_language).
 Only empty values are written, without touching `modified`. Prints the counts.

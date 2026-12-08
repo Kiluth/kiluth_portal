@@ -1,6 +1,7 @@
 """The document Language on a LOCAL THROWAWAY bench: pre-fill on save, a set value
-kept, copy-through quotation -> sales order -> invoice -> payment, the migration, and
-one quotation printed in each language. Makes up a company, customers and documents,
+kept, copy-through quotation -> sales order -> invoice -> payment, the migration,
+one quotation printed in each language, and a Language change after submit (allowed,
+noted in the timeline, totals/lines/ledger untouched). Makes up a company, customers and documents,
 then rolls everything back. Never run this against portal.kiluth.com.
 
 	bench --site notify.localhost execute kiluth_portal.tests.bench_doc_language.run
@@ -177,6 +178,89 @@ def run():
 		cjk = _write(_fields("Quotation", [_line(EN, item_name="ウェブサイト制作 网站设计", rate=1000)], grand_total=1000), 1)
 		frappe.db.set_value("Quotation", cjk, F, "English")
 		_pdf(frappe.get_doc("Quotation", cjk), "font-check-cjk")
+
+		# 6. Change after submit (print only): allowed, noted in the timeline, nothing else moves.
+		# ERPNext's own after-submit steps for the invoice and payment run for real here (they
+		# decide whether to repost the ledger); the other controllers stay switched off.
+		from erpnext.accounts.doctype.payment_entry.payment_entry import PaymentEntry
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
+		for cls in (SalesInvoice, PaymentEntry):
+			for step in ("on_update_after_submit", "before_update_after_submit"):
+				if step in saved[cls]:
+					setattr(cls, step, saved[cls][step])
+		skip = {F, "modified", "modified_by", "_seen"}  # _seen: Frappe's "viewed by" list, set on any open
+
+		def snapshot(dt, name):
+			meta = frappe.get_meta(dt)
+			head = {k: v for k, v in frappe.db.get_value(dt, name, "*", as_dict=True).items() if k not in skip}
+			kids = {t.options: [{k: v for k, v in r.items() if k not in skip}
+				for r in frappe.get_all(t.options, filters={"parent": name, "parenttype": dt}, fields=["*"], order_by="idx")]
+				for t in meta.get_table_fields()}
+			ledger = {led: [{k: v for k, v in r.items() if k not in ("modified",)}
+				for r in frappe.get_all(led, filters={"voucher_no": name}, fields=["*"], order_by="name")]
+				for led in ("GL Entry", "Payment Ledger Entry")}
+			return head, kids, ledger
+
+		def ledger_rows(dt, name, amount):
+			for led, extra in (("GL Entry", {"debit": amount, "credit": 0, "account": f"Debtors - {ABBR}",
+					"party_type": "Customer", "party": PLAIN}),
+				("Payment Ledger Entry", {"amount": amount, "account": f"Debtors - {ABBR}", "party_type": "Customer",
+					"party": PLAIN, "against_voucher_type": dt, "against_voucher_no": name})):
+				frappe.get_doc({"doctype": led, "company": COMPANY, "posting_date": "2026-12-08",
+					"voucher_type": dt, "voucher_no": name, **extra}).db_insert()
+
+		th_lines = [_line(TH, rate=11050)]
+		subs = {
+			"Quotation": _write(_fields("Quotation", th_lines, grand_total=11050, total=11050, **{F: "English"}), 1),
+			"Sales Order": _write(_fields("Sales Order", th_lines, grand_total=11050, total=11050, **{F: "English"}), 1),
+			"Sales Invoice": _write(_fields("Sales Invoice", th_lines, grand_total=11050, total=11050,
+				outstanding_amount=11050, **{F: "English"}), 1),
+			"Payment Entry": _write({"doctype": "Payment Entry", "payment_type": "Receive", "company": COMPANY,
+				"party_type": "Customer", "party": PLAIN, "posting_date": "2026-12-09", "paid_amount": 11050,
+				"received_amount": 11050, F: "English"}, 1),
+		}
+		for dt, name in subs.items():
+			ledger_rows(dt, name, 11050)
+		reposts = frappe.db.count("Repost Accounting Ledger")
+		for dt, name in subs.items():
+			before = snapshot(dt, name)
+			doc = _loose(frappe.get_doc(dt, name))
+			doc.set(F, "Thai")
+			try:
+				doc.save()
+				err = None
+			except Exception as e:  # noqa: BLE001 - report, don't stop the run
+				err = repr(e)
+			out.append((f"{dt} submitted: English -> Thai allowed", err is None and frappe.db.get_value(dt, name, F) == "Thai", err))
+			notes = frappe.get_all("Comment", filters={"reference_doctype": dt, "reference_name": name, "comment_type": "Info"},
+				fields=["content", "comment_email"])
+			want = "Changed the print Language after submit, from English to Thai. Print only: amounts and ledger are unchanged."
+			out.append((f"{dt} timeline note (who, from, to)", len(notes) == 1 and notes[0].content == want
+				and notes[0].comment_email == "Administrator", notes))
+			after = snapshot(dt, name)
+			out.append((f"{dt} totals, lines and ledger untouched", before == after,
+				None if before == after else {k: v for k, v in after[0].items() if before[0].get(k) != v}))
+			doc = _loose(frappe.get_doc(dt, name))
+			doc.save()
+			out.append((f"{dt} save with no change: no new note", frappe.db.count("Comment",
+				{"reference_doctype": dt, "reference_name": name, "comment_type": "Info"}) == 1, None))
+			doc = _loose(frappe.get_doc(dt, name))
+			doc.set(F, "")
+			try:
+				doc.save()
+				cleared = True
+			except frappe.ValidationError:
+				cleared = False
+			out.append((f"{dt} cannot clear Language after submit", not cleared and frappe.db.get_value(dt, name, F) == "Thai", None))
+		out.append(("no ledger repost queued", frappe.db.count("Repost Accounting Ledger") == reposts, None))
+		inv = _loose(frappe.get_doc("Sales Invoice", subs["Sales Invoice"]))
+		inv.grand_total = 1
+		try:
+			inv.save()
+			blocked = False
+		except frappe.UpdateAfterSubmitError:
+			blocked = True
+		out.append(("other fields stay locked after submit (grand_total)", blocked, None))
 	finally:
 		frappe.db.commit = real_commit
 		frappe.db.rollback()

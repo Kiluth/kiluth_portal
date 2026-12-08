@@ -317,6 +317,16 @@ def backfill_language(customer_ticked_thai, docstatus):
 	return DEFAULT_LANGUAGE if docstatus in (1, 2) else None
 
 
+def language_change_note(old, new):
+	"""The timeline note when Language changes on a submitted document
+	(utils/doc_language.note_change). The comment itself records who and when.
+	None when nothing changed."""
+	if (old or None) == (new or None):
+		return None
+	return (f"Changed the print Language after submit, from {old or '(empty)'} to {new or '(empty)'}. "
+		"Print only: amounts and ledger are unchanged.")
+
+
 def item_texts(rows) -> list:
 	return [x for r in rows or [] for x in (r.get("item_name"), r.get("description"))]
 

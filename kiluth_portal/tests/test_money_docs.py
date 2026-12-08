@@ -27,6 +27,7 @@ from kiluth_portal.utils.money_docs import (  # noqa: E402
 	date_th,
 	detect_language,
 	installment,
+	language_change_note,
 	method,
 	pick_language,
 	tax_id,
@@ -193,6 +194,17 @@ for dt in ("Quotation", "Sales Order", "Sales Invoice", "Payment Entry"):
 	opts = [o for o in fields[f"{dt}-custom_doc_language"]["options"].split("\n") if o]
 	check(f"{dt} dropdown = label table", opts, list(LANGUAGES))
 check("thai tick retired", fields["Customer-custom_thai_documents"].get("hidden"), 1)
+# Language is print-only, so it may change after submit (Reaw, SAL-QTN-2026-00008, 9 Dec).
+for dt in ("Quotation", "Sales Order", "Sales Invoice", "Payment Entry"):
+	check(f"{dt} Language can change after submit", fields[f"{dt}-custom_doc_language"].get("allow_on_submit"), 1)
+check("after-submit note: from, to", language_change_note("English", "Thai"),
+	"Changed the print Language after submit, from English to Thai. Print only: amounts and ledger are unchanged.")
+check("after-submit note: from empty", language_change_note(None, "Thai"),
+	"Changed the print Language after submit, from (empty) to Thai. Print only: amounts and ledger are unchanged.")
+check("after-submit note: no change, no note", language_change_note("Thai", "Thai"), None)
+# Migration keeps old output: a submitted document with Thai lines and no tick gets English
+# (SAL-QTN-2026-00008 too; a person sets it to Thai after the deploy).
+check("backfill: submitted, Thai lines, no tick -> English", backfill_language(False, 1), "English")
 for code in LANGUAGES.values():
 	check(f"labels complete for {code}", set(WORDS[code]) == set(WORDS["en"]) and all(code in t for t in TITLES.values()), True)
 

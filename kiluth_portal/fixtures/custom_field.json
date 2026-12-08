@@ -992,10 +992,11 @@
   "fieldtype": "Select",
   "label": "Language",
   "options": "\nEnglish\nThai",
-  "description": "The language this document prints in: labels, dates and the amount in words. Filled in on save from the document it was made from, else Thai when the lines have Thai text. Change it before you submit; your choice is kept.",
+  "description": "The language this document prints in: labels, dates and the amount in words. Filled in on save from the document it was made from, else Thai when the lines have Thai text. Your choice is kept. It changes the print only, so you can change it after submit too; the change is noted in the timeline.",
+  "allow_on_submit": 1,
   "insert_after": "valid_till",
   "print_hide": 1,
-  "modified": "2026-12-08 23:00:00.000000"
+  "modified": "2026-12-09 10:00:00.000000"
  },
  {
   "doctype": "Custom Field",
@@ -1006,10 +1007,11 @@
   "fieldtype": "Select",
   "label": "Language",
   "options": "\nEnglish\nThai",
-  "description": "The language this document prints in: labels, dates and the amount in words. Filled in on save from the document it was made from, else Thai when the lines have Thai text. Change it before you submit; your choice is kept.",
+  "description": "The language this document prints in: labels, dates and the amount in words. Filled in on save from the document it was made from, else Thai when the lines have Thai text. Your choice is kept. It changes the print only, so you can change it after submit too; the change is noted in the timeline.",
+  "allow_on_submit": 1,
   "insert_after": "delivery_date",
   "print_hide": 1,
-  "modified": "2026-12-08 23:00:00.000000"
+  "modified": "2026-12-09 10:00:00.000000"
  },
  {
   "doctype": "Custom Field",
@@ -1020,10 +1022,11 @@
   "fieldtype": "Select",
   "label": "Language",
   "options": "\nEnglish\nThai",
-  "description": "The language this document prints in: labels, dates and the amount in words. Filled in on save from the document it was made from, else Thai when the lines have Thai text. Change it before you submit; your choice is kept.",
+  "description": "The language this document prints in: labels, dates and the amount in words. Filled in on save from the document it was made from, else Thai when the lines have Thai text. Your choice is kept. It changes the print only, so you can change it after submit too; the change is noted in the timeline.",
+  "allow_on_submit": 1,
   "insert_after": "due_date",
   "print_hide": 1,
-  "modified": "2026-12-08 23:00:00.000000"
+  "modified": "2026-12-09 10:00:00.000000"
  },
  {
   "doctype": "Custom Field",
@@ -1034,9 +1037,10 @@
   "fieldtype": "Select",
   "label": "Language",
   "options": "\nEnglish\nThai",
-  "description": "The language this document prints in: labels, dates and the amount in words. Filled in on save from the document it was made from, else Thai when the lines have Thai text. Change it before you submit; your choice is kept.",
+  "description": "The language this document prints in: labels, dates and the amount in words. Filled in on save from the document it was made from, else Thai when the lines have Thai text. Your choice is kept. It changes the print only, so you can change it after submit too; the change is noted in the timeline.",
+  "allow_on_submit": 1,
   "insert_after": "mode_of_payment",
   "print_hide": 1,
-  "modified": "2026-12-08 23:00:00.000000"
+  "modified": "2026-12-09 10:00:00.000000"
  }
 ]
