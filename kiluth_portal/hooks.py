@@ -172,14 +172,36 @@ doc_events = {
         "validate": "kiluth_portal.utils.customer.english_name",  # the name must be English
     },
     # Kiluth isn't VAT-registered: refuse a VAT taxes row (utils/vat.py).
+    # Money documents pre-fill their print Language (utils/doc_language.py); a change
+    # after submit is allowed (print only) and noted in the timeline.
     "Quotation": {
-        "validate": "kiluth_portal.utils.vat.no_vat_rows",
+        "validate": [
+            "kiluth_portal.utils.vat.no_vat_rows",
+            "kiluth_portal.utils.doc_language.set_language",
+        ],
+        "before_update_after_submit": "kiluth_portal.utils.doc_language.keep_set",
+        "on_update_after_submit": "kiluth_portal.utils.doc_language.note_change",
     },
     "Sales Order": {
-        "validate": "kiluth_portal.utils.vat.no_vat_rows",
+        "validate": [
+            "kiluth_portal.utils.vat.no_vat_rows",
+            "kiluth_portal.utils.doc_language.set_language",
+        ],
+        "before_update_after_submit": "kiluth_portal.utils.doc_language.keep_set",
+        "on_update_after_submit": "kiluth_portal.utils.doc_language.note_change",
     },
     "Sales Invoice": {
-        "validate": "kiluth_portal.utils.vat.no_vat_rows",
+        "validate": [
+            "kiluth_portal.utils.vat.no_vat_rows",
+            "kiluth_portal.utils.doc_language.set_language",
+        ],
+        "before_update_after_submit": "kiluth_portal.utils.doc_language.keep_set",
+        "on_update_after_submit": "kiluth_portal.utils.doc_language.note_change",
+    },
+    "Payment Entry": {
+        "validate": "kiluth_portal.utils.doc_language.set_language",
+        "before_update_after_submit": "kiluth_portal.utils.doc_language.keep_set",
+        "on_update_after_submit": "kiluth_portal.utils.doc_language.note_change",
     },
     # Kiluth Tasks notifications. Hooks only queue a
     # job; who is told lives in task_notify/recipients.py, delivery in

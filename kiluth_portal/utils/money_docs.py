@@ -5,7 +5,8 @@ each. They call `kiluth_money_doc(doc)` (hooks.py `jinja`), which builds the
 values here, and render templates/print/money_doc.html (TASK-2026-00157).
 
 Style D, Poom's pick (10 Nov): clean, like a Stripe or Apple receipt.
-- English by default; a customer with "Thai documents" ticked gets Thai, same layout
+- each document prints in its own Language (a dropdown on the document); the
+  labels, dates and amount in words follow it, the content prints as typed
 - the amount first, in one big line, with the date, method or due date under it
 - From and Billed to; each customer line prints only when the Portal has it
 - description and amount, the total, the total in words
@@ -277,8 +278,60 @@ def esc(x) -> str:
 
 # ─── The document values ────────────────────────────────────────────────────
 
-# Every printed word, English and Thai. A customer with "Thai documents" ticked
-# gets the Thai column, same layout; everyone else gets English (Poom, 10 Nov).
+# The languages a document can print in. The "Language" dropdown on a quotation,
+# sales order, invoice and payment lists these names (fixtures/custom_field.json;
+# a test keeps the two the same). To add a language: one row here, its WORDS,
+# TITLES, DATES and AMOUNT_WORDS entries, SELLER and BANK keys, and the dropdown
+# option. The template doesn't change. Content (item names, descriptions, the
+# customer) prints as typed in any language.
+LANGUAGES = {"English": "en", "Thai": "th"}
+DEFAULT_LANGUAGE = "English"
+_THAI = re.compile(r"[\u0E00-\u0E7F]")
+
+
+def detect_language(texts) -> str:
+	"""The Language to pre-fill from a document's item names and descriptions:
+	Thai when any of them has Thai script, else English. Mixed Thai and English
+	lines count as Thai: Thai labels read well around English content, and a
+	client who writes Thai lines wants a Thai document (SAL-QTN-2026-00008)."""
+	return "Thai" if any(_THAI.search(str(t or "")) for t in texts) else DEFAULT_LANGUAGE
+
+
+def pick_language(current, source=None, texts=()) -> str:
+	"""Pre-fill rule. A set value is never overwritten; else the source
+	document's Language (quotation -> sales order -> invoice -> receipt);
+	else from the content."""
+	if current in LANGUAGES:
+		return current
+	if source in LANGUAGES:
+		return source
+	return detect_language(texts)
+
+
+def backfill_language(customer_ticked_thai, docstatus):
+	"""Migration (patches/v2026/set_doc_language): the Language an existing
+	document gets so it prints as it did under the retired customer tick.
+	None for a draft without the tick: it pre-fills on its next save."""
+	if customer_ticked_thai:
+		return "Thai"
+	return DEFAULT_LANGUAGE if docstatus in (1, 2) else None
+
+
+def language_change_note(old, new):
+	"""The timeline note when Language changes on a submitted document
+	(utils/doc_language.note_change). The comment itself records who and when.
+	None when nothing changed."""
+	if (old or None) == (new or None):
+		return None
+	return (f"Changed the print Language after submit, from {old or '(empty)'} to {new or '(empty)'}. "
+		"Print only: amounts and ledger are unchanged.")
+
+
+def item_texts(rows) -> list:
+	return [x for r in rows or [] for x in (r.get("item_name"), r.get("description"))]
+
+
+# Every printed word, per language code (LANGUAGES).
 WORDS = {
 	"en": {"no": "No.", "date": "Date", "from": "From", "to": "Billed to", "tax_id": "Tax ID",
 		"description": "Description", "amount": "Amount", "subtotal": "Subtotal", "discount": "Discount",
@@ -307,6 +360,10 @@ TITLES = {
 	"Sales Invoice": {"en": "Invoice", "th": "ใบแจ้งหนี้"},
 	"Payment Entry": {"en": "Receipt", "th": "ใบเสร็จรับเงิน"},
 }
+
+
+DATES = {"en": date_en, "th": date_th}
+AMOUNT_WORDS = {"en": baht_words_en, "th": baht_words_th}
 
 
 def paid_by(mode_of_payment, lang) -> str:
@@ -354,13 +411,16 @@ def seller_block(lang, w):
 def build(doc, customer=None, address=None, invoices=None, lang=None):
 	"""Every value the layout prints. `doc` is the Quotation, Sales Invoice or
 	Payment Entry (a dict or a Frappe document); `invoices` are a receipt's
-	Sales Invoices. `lang` is "th" when the customer has "Thai documents" ticked,
-	else English. No Frappe calls, so tests can feed plain dicts."""
+	Sales Invoices. The language is the document's own Language
+	(custom_doc_language); a document without one uses the pre-fill rule on its
+	lines. No Frappe calls, so tests can feed plain dicts."""
 	g = doc.get
 	kind = g("doctype")
-	lang = lang or ("th" if (customer or {}).get("custom_thai_documents") else "en")
+	if not lang:
+		rows = [r for i in invoices or [] for r in i.get("items") or []] if kind == "Payment Entry" else g("items")
+		lang = LANGUAGES[pick_language(g("custom_doc_language"), texts=item_texts(rows))]
 	w = WORDS[lang]
-	day = date_th if lang == "th" else date_en
+	day = DATES[lang]
 	m = {"kind": kind, "lang": lang, "w": w, "title": TITLES[kind][lang], "number": g("name"),
 		"seller": seller_block(lang, w), "lines": [], "totals": [], "headline": "", "sub": [], "blocks": [],
 		"draft": g("docstatus") == 0, "cancelled": g("docstatus") == 2}
@@ -431,7 +491,7 @@ def build(doc, customer=None, address=None, invoices=None, lang=None):
 			m["totals"].append((w["wht"], money(wht)))
 	m["total_label"] = w["total"][kind]
 	m["total"] = money(total)
-	m["words"] = baht_words_th(total) if lang == "th" else baht_words_en(total)
+	m["words"] = AMOUNT_WORDS[lang](total)
 	return m
 
 
@@ -444,7 +504,7 @@ def money_doc(doc):
 	party = doc.get("party_name") if kind == "Quotation" else doc.get("customer") if kind == "Sales Invoice" else doc.get("party")
 	is_customer = (kind == "Quotation" and doc.get("quotation_to") == "Customer") or kind == "Sales Invoice" \
 		or (kind == "Payment Entry" and doc.get("party_type") == "Customer")
-	customer = frappe.db.get_value("Customer", party, ["custom_legal_name", "custom_branch", "custom_thai_documents",
+	customer = frappe.db.get_value("Customer", party, ["custom_legal_name", "custom_branch",
 		"tax_id", "customer_primary_address"], as_dict=True) if is_customer and party else None
 	address_name = doc.get("customer_address") or (customer or {}).get("customer_primary_address")
 	address = frappe.db.get_value("Address", address_name, ["address_line1", "address_line2", "city", "state",

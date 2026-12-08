@@ -13,14 +13,23 @@ import sys
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(here, "..", ".."))
 
+import json  # noqa: E402
+
 from kiluth_portal.utils.money_docs import (  # noqa: E402
+	LANGUAGES,
+	TITLES,
+	WORDS,
+	backfill_language,
 	baht_words_en,
 	baht_words_th,
 	build,
 	clean_description,
 	date_th,
+	detect_language,
 	installment,
+	language_change_note,
 	method,
+	pick_language,
 	tax_id,
 	thai_spans,
 )
@@ -130,13 +139,74 @@ legal = build(INV_228, customer=FULL, address=ADDR)
 check("full buyer", (legal["buyer"]["name"], legal["buyer"]["branch"], legal["buyer"]["address"], legal["buyer"]["tax_id"]),
 	("บริษัท ฟาร์มเดโล จำกัด", "สำนักงานใหญ่", ["1 ถนนสุขุมวิท", "กรุงเทพมหานคร 10110"], "Tax ID 0105 5671 6999 9"))
 
-th = build(PAY_1145, customer={**FULL, "custom_thai_documents": 1}, invoices=[INV_228, INV_229])
-check("thai documents switch", (th["lang"], th["title"], th["headline"]), ("th", "ใบเสร็จรับเงิน", "รับชำระ ฿9,350.00"))
-th_inv = build(INV_228, customer={**FULL, "custom_thai_documents": 1})
+# The document's Language picks the print language; the customer no longer does.
+th = build({**PAY_1145, "custom_doc_language": "Thai"}, customer=FULL, invoices=[INV_228, INV_229])
+check("thai language", (th["lang"], th["title"], th["headline"]), ("th", "ใบเสร็จรับเงิน", "รับชำระ ฿9,350.00"))
+th_inv = build({**INV_228, "custom_doc_language": "Thai"}, customer=FULL)
 check("thai invoice headline and due date", (th_inv["headline"], th_inv["sub"][0]), ("฿9,000.00", "ครบกำหนดชำระ 16 พ.ย. 2569"))
 check("thai date and method", th["sub"][0], "ชำระด้วยบัตรเครดิต วันที่ 10 พ.ย. 2569")
 check("thai words", th["words"], "เก้าพันสามร้อยห้าสิบบาทถ้วน")
 check("thai buyer tax id", th["buyer"]["tax_id"], "เลขประจำตัวผู้เสียภาษี 0105 5671 6999 9")
+
+# ─── Language per document ──────────────────────────────────────────────────
+
+THAI_LINE = {"item_name": "ค่าบริการออกแบบ", "description": "<p>ออกแบบหน้าจอ 5 หน้า</p>"}
+EN_LINE = {"item_name": "Design service", "description": "<p>Five screens</p>"}
+check("pre-fill: thai lines -> Thai", detect_language(["ค่าบริการ", "<p>ออกแบบ</p>"]), "Thai")
+check("pre-fill: english lines -> English", detect_language(["Design service", "<p>Five screens</p>"]), "English")
+check("pre-fill: mixed lines -> Thai", detect_language(["Design service", "ออกแบบ"]), "Thai")
+check("pre-fill: no lines -> English", detect_language([]), "English")
+check("pre-fill: set value kept (Thai lines, English set)", pick_language("English", None, ["ออกแบบ"]), "English")
+check("pre-fill: set value kept (source differs)", pick_language("Thai", "English", []), "Thai")
+check("pre-fill: copy from source before content", pick_language(None, "Thai", ["Design"]), "Thai")
+check("pre-fill: unknown source ignored", pick_language("", "Klingon", ["Design"]), "English")
+
+QTN_TH = {**QTN, "taxes": [], "items": [{**THAI_LINE, "qty": 1, "rate": 107000, "amount": 107000}]}
+qt = build(QTN_TH)
+check("empty Language prints by its lines", (qt["lang"], qt["title"]), ("th", "ใบเสนอราคา"))
+qe = build({**QTN_TH, "custom_doc_language": "English"})
+check("English set on Thai lines: labels English, content as typed",
+	(qe["lang"], qe["title"], qe["lines"][0]["title"], qe["words"]), ("en", "Quotation", "ค่าบริการออกแบบ", "One hundred seven thousand baht"))
+qth = build({**QTN, "custom_doc_language": "Thai"})
+check("Thai set on English lines: labels, dates, words Thai",
+	(qth["title"], qth["sub"], qth["words"], qth["lines"][0]["title"]),
+	("ใบเสนอราคา", ["ยืนราคาถึง 30 มิ.ย. 2569"], "หนึ่งแสนเจ็ดพันบาทถ้วน", "Build"))
+check("receipt with no Language follows its invoices' lines",
+	build(PAY_1145, invoices=[{**INV_228, "items": [{**THAI_LINE, "qty": 1, "amount": 9000}]}])["lang"], "th")
+check("customer tick no longer switches", build(INV_228, customer={**FULL, "custom_thai_documents": 1})["lang"], "en")
+
+# Old documents print as before: the migration gives them the language the tick gave.
+check("backfill: ticked customer -> Thai", (backfill_language(True, 1), backfill_language(True, 0)), ("Thai", "Thai"))
+check("backfill: submitted/cancelled -> English", (backfill_language(False, 1), backfill_language(False, 2)), ("English", "English"))
+check("backfill: untouched draft stays empty", backfill_language(False, 0), None)
+for doc, inv_list in ((INV_228, None), (PAY_1145, [INV_228, INV_229]), (QTN, None)):
+	before_en = build(doc, invoices=inv_list, lang="en")
+	before_th = build(doc, customer=FULL, invoices=inv_list, lang="th")
+	check(f"{doc['name']} English output unchanged", build({**doc, "custom_doc_language": backfill_language(False, 1)},
+		invoices=inv_list), before_en)
+	check(f"{doc['name']} Thai output unchanged", build({**doc, "custom_doc_language": backfill_language(True, 1)},
+		customer=FULL, invoices=inv_list), before_th)
+
+# The dropdown lists exactly the languages the label table has.
+with open(os.path.join(here, "..", "fixtures", "custom_field.json"), encoding="utf-8") as f:
+	fields = {r["name"]: r for r in json.load(f)}
+for dt in ("Quotation", "Sales Order", "Sales Invoice", "Payment Entry"):
+	opts = [o for o in fields[f"{dt}-custom_doc_language"]["options"].split("\n") if o]
+	check(f"{dt} dropdown = label table", opts, list(LANGUAGES))
+check("thai tick retired", fields["Customer-custom_thai_documents"].get("hidden"), 1)
+# Language is print-only, so it may change after submit (Reaw, SAL-QTN-2026-00008, 9 Dec).
+for dt in ("Quotation", "Sales Order", "Sales Invoice", "Payment Entry"):
+	check(f"{dt} Language can change after submit", fields[f"{dt}-custom_doc_language"].get("allow_on_submit"), 1)
+check("after-submit note: from, to", language_change_note("English", "Thai"),
+	"Changed the print Language after submit, from English to Thai. Print only: amounts and ledger are unchanged.")
+check("after-submit note: from empty", language_change_note(None, "Thai"),
+	"Changed the print Language after submit, from (empty) to Thai. Print only: amounts and ledger are unchanged.")
+check("after-submit note: no change, no note", language_change_note("Thai", "Thai"), None)
+# Migration keeps old output: a submitted document with Thai lines and no tick gets English
+# (SAL-QTN-2026-00008 too; a person sets it to Thai after the deploy).
+check("backfill: submitted, Thai lines, no tick -> English", backfill_language(False, 1), "English")
+for code in LANGUAGES.values():
+	check(f"labels complete for {code}", set(WORDS[code]) == set(WORDS["en"]) and all(code in t for t in TITLES.values()), True)
 
 with open(os.path.join(here, "..", "templates", "print", "money_doc.html"), encoding="utf-8") as f:
 	text = repr([inv, rc, wht, q, th]) + f.read()
