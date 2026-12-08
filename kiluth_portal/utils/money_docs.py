@@ -23,6 +23,7 @@ import base64
 import html as _html
 import os
 import re
+import threading
 from datetime import date, datetime
 
 PUBLIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public")
@@ -265,6 +266,130 @@ def thai_spans(html) -> str:
 		if not in_style:
 			parts[i] = _THAI_RUN.sub(lambda m: f'<span class="kt">{m.group(0)}</span>', part)
 	return "".join(parts)
+
+
+# ─── Long lines (money docs, 9 Dec 2026) ────────────────────────────────────
+# Poom: "if a line is too long, just cut to the new line". wkhtmltopdf (QtWebKit)
+# already wraps at spaces, after "-" and "/", and between Thai words (libthai and
+# its dictionary, in the image). What it can't wrap is a word longer than its column:
+# an auto table then grows past the page. So `wrap_spans` adds <wbr> break points,
+# only inside such words, and documents with no long word print as before.
+# Not CSS: fixed tables and word-wrap made rows taller on ordinary documents.
+
+# A number, amount or document ID: letter/digit groups joined by , . : / - (or a
+# space between two digits, as in a tax ID "0105 5682 0019 9"), with a digit in it.
+# Not right after a letter, digit, "&" or "#", so a word's tail and "&#39;" are left alone.
+_NUMBER = re.compile(r"(?<![&#A-Za-z0-9])[-+฿]?[A-Za-z0-9]+(?:(?:[,.:/-]|(?<=[0-9]) (?=[0-9]))[A-Za-z0-9]+)*%?")
+_JOIN_HYPHEN = re.compile(r"(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])")
+# A number up to this long is kept on one line; it fits every column.
+NUMBER_MAX = 24
+# A Latin piece (between spaces, "-" and "/") or a Thai piece (between Thai words)
+# longer than this gets break points. The narrowest column with typed text (From /
+# Billed to) holds about 40 Latin or 35 Thai characters.
+LATIN_MAX = 25
+THAI_MAX = 30
+_LATIN_RUN = re.compile(r"[^\s฀-๿]+")
+_THAI_WORDS = re.compile(r"[฀-๿]+")
+_UNIT = re.compile(r"&#?\w+;|.", re.S)  # an HTML entity counts as one character
+# Thai marks above/below a letter, and vowels that follow a letter, never start a
+# line; a vowel written before its letter never ends one.
+_TH_MARK = set("ัิีึืฺุู็่้๊๋์ํ๎")
+_TH_FOLLOW = set("ะาำๅๆฯ")
+_TH_LEAD = set("เแโใไ")
+
+
+def _keep_whole(m):
+	"""Inside a number a space becomes a no-break space and a hyphen between two
+	letters or digits a no-break hyphen (U+2011: in Theinhardt the same outline and
+	width as "-"). Characters, not a nowrap <span>: a span starts a new text run,
+	and at 300 dpi that moved glyphs on documents that didn't change."""
+	t = m.group(0)
+	if not re.search(r"[0-9]", t) or len(t) > NUMBER_MAX:
+		return t
+	return _JOIN_HYPHEN.sub("‑", t.replace(" ", " "))
+
+
+def _break_latin(m):
+	pieces = re.split(r"(?<=[-/])", m.group(0))
+	out = []
+	for p in pieces:
+		units = _UNIT.findall(p)
+		out.append("<wbr>".join(units) if len(units) > LATIN_MAX else p)
+	return "".join(out)
+
+
+_libthai = None
+_libthai_lock = threading.Lock()  # one ThBrk shared by the worker's threads
+
+
+def libthai_breaks(text):
+	"""Where libthai (the line breaker wkhtmltopdf uses) breaks a Thai run: a list
+	of positions, or None when the library isn't there (a Mac running the tests)."""
+	global _libthai
+	if _libthai is None:
+		try:
+			import ctypes
+
+			lib = ctypes.CDLL("libthai.so.0")
+			lib.th_brk_new.restype = ctypes.c_void_p
+			lib.th_brk_new.argtypes = [ctypes.c_char_p]
+			lib.th_brk_find_breaks.restype = ctypes.c_int
+			lib.th_brk_find_breaks.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int), ctypes.c_size_t]
+			_libthai = (ctypes, lib, lib.th_brk_new(None))
+		except (OSError, AttributeError):
+			_libthai = False
+	if not _libthai:
+		return None
+	try:
+		data = text.encode("tis_620")
+	except UnicodeEncodeError:
+		return None
+	ctypes, lib, brk = _libthai
+	pos = (ctypes.c_int * (len(data) + 1))()
+	with _libthai_lock:
+		n = lib.th_brk_find_breaks(brk, data, pos, len(data) + 1)
+	return list(pos[: max(n, 0)])
+
+
+def thai_clusters(word):
+	"""Break points inside a Thai piece that no line breaker splits: before each
+	letter, never before a mark or a following vowel, never after a leading vowel."""
+	out = [word[0]] if word else []
+	for prev, ch in zip(word, word[1:]):
+		if ch not in _TH_MARK and ch not in _TH_FOLLOW and prev not in _TH_LEAD:
+			out.append("<wbr>")
+		out.append(ch)
+	return "".join(out)
+
+
+def _break_thai(m, breaks=libthai_breaks):
+	run = m.group(0)
+	if len(run) <= THAI_MAX:
+		return run
+	cuts = breaks(run) or []
+	out, last = [], 0
+	for end in [*cuts, len(run)]:
+		piece = run[last:end]
+		out.append(thai_clusters(piece) if len(piece) > THAI_MAX else piece)
+		last = end
+	return "".join(out)
+
+
+def wrap_spans(html, breaks=libthai_breaks) -> str:
+	"""Jinja filter `kiluth_wrap`: numbers kept whole, break points in words too long
+	for a column, then `thai_spans`. Tags and <style> are left alone."""
+	parts = _TAG.split(str(html or ""))
+	in_style = False
+	for i, part in enumerate(parts):
+		if part.startswith("<"):
+			low = part.lower()
+			in_style = low.startswith("<style") or (in_style and not low.startswith("</style"))
+			continue
+		if not in_style:
+			part = _NUMBER.sub(_keep_whole, part)
+			part = _LATIN_RUN.sub(_break_latin, part)
+			parts[i] = _THAI_WORDS.sub(lambda m: _break_thai(m, breaks), part)
+	return thai_spans("".join(parts))
 
 
 def logo_uri() -> str:

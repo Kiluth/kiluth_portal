@@ -56,3 +56,10 @@ def kiluth_thai(html):
 	from kiluth_portal.utils.money_docs import thai_spans
 
 	return thai_spans(html)
+
+
+def kiluth_wrap(html):
+	"""Filter: numbers kept whole, then Thai runs in spans (see money_docs.wrap_spans)."""
+	from kiluth_portal.utils.money_docs import wrap_spans
+
+	return wrap_spans(html)

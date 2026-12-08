@@ -56,7 +56,7 @@ jinja = {"methods": [
 	"kiluth_portal.utils.jinja.kiluth_money_fonts",
 	"kiluth_portal.utils.jinja.kiluth_money_dpi",
 	"kiluth_portal.utils.jinja.kiluth_money_logo",
-], "filters": ["kiluth_portal.utils.jinja.kiluth_thai"]}
+], "filters": ["kiluth_portal.utils.jinja.kiluth_thai", "kiluth_portal.utils.jinja.kiluth_wrap"]}
 
 scheduler_events = {
 	"daily": [
