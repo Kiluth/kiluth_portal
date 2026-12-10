@@ -52,6 +52,8 @@
 .kd-tot .v { font-size: 12pt; color: #000; }
 .kd-tot .w { font-size: 8pt; color: #8A8A8A; padding-top: 1mm; }
 .kd-block { margin-top: 9mm; page-break-inside: avoid; }
+.kd-text p { margin: 0 0 1mm 0; }
+.kd-text ul, .kd-text ol { margin: 0 0 1mm 0; padding-left: 5mm; }
 .kd-block td { padding: 0 0 1mm 0 !important; }
 .kd-draft { display: inline-block; margin-left: 3mm; color: #a33; border: 0.5pt solid #a33; padding: 0 2mm; font-size: 7.5pt; vertical-align: middle; }
 body[onload] { padding: 0 !important; margin: 0 !important; }
@@ -117,6 +119,7 @@ body[onload] .print-format { margin: 0 !important; padding: 0 !important; max-wi
 	{% for block in m.blocks %}
 	<div class="kd-block">
 		<div class="lbl">{{ block.label }}</div>
+		{% if block.html %}<div class="kd-text">{{ block.html }}</div>{% endif %}
 		{% for a, c, d in block.rows if not (c or d) %}<div>{{ a }}</div>{% endfor %}
 		<table>
 		{% for a, c, d in block.rows if c or d %}

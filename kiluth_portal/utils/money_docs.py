@@ -206,6 +206,19 @@ def clean_description(text) -> str:
 	return text.strip()
 
 
+def terms_html(text) -> str:
+	"""A quotation's Terms and Conditions (`terms`, a Text Editor field) for print.
+	Editor HTML is cleaned like an item description; plain text (typed through the
+	API) is escaped and keeps its line breaks. Empty when there is nothing to print."""
+	text = (text or "").strip()
+	if not text:
+		return ""
+	if not re.search(r"<\w+[^>]*>", text):
+		text = "<br>".join(esc(line.strip()) for line in text.splitlines() if line.strip())
+	text = clean_description(text)
+	return text if re.sub(r"<[^>]+>", "", text).strip() else ""
+
+
 def method(mode_of_payment) -> tuple[str, str]:
 	key = (mode_of_payment or "").strip().lower()
 	return METHODS.get(key, (mode_of_payment or "", mode_of_payment or ""))
@@ -467,6 +480,7 @@ WORDS = {
 		"valid": "Valid until {date}", "installment": "Installment {n} of {of}",
 		"pay_to": "Pay by bank transfer", "bank_line": "{bank}, account {number}", "holder": "Account name {holder}",
 		"terms": "Payment terms", "in_full": "In full", "as_agreed": "As agreed",
+		"conditions": "Terms and conditions",
 		"draft": "Draft, not valid", "cancelled": "Cancelled", "qty": "{qty} × ฿{rate}"},
 	"th": {"no": "เลขที่", "date": "วันที่", "from": "ผู้ออกเอกสาร", "to": "ลูกค้า", "tax_id": "เลขประจำตัวผู้เสียภาษี",
 		"description": "รายการ", "amount": "จำนวนเงิน", "subtotal": "รวมเป็นเงิน", "discount": "ส่วนลด",
@@ -477,6 +491,7 @@ WORDS = {
 		"valid": "ยืนราคาถึง {date}", "installment": "งวดที่ {n} จาก {of}",
 		"pay_to": "ชำระโดยโอนเข้าบัญชี", "bank_line": "{bank} เลขที่บัญชี {number}", "holder": "ชื่อบัญชี {holder}",
 		"terms": "เงื่อนไขการชำระเงิน", "in_full": "ชำระเต็มจำนวน", "as_agreed": "ตามที่ตกลง",
+		"conditions": "ข้อกำหนดและเงื่อนไข",
 		"draft": "ฉบับร่าง ใช้อ้างอิงไม่ได้", "cancelled": "ยกเลิก", "qty": "{qty} × ฿{rate}"},
 }
 
@@ -586,6 +601,11 @@ def build(doc, customer=None, address=None, invoices=None, lang=None):
 				share = f"{float(p.get('invoice_portion') or 0):g}%"
 				rows.append((label, f"{share} · ฿{money(p.get('payment_amount'))}", w["due_on"].format(date=day(p.get("due_date")))))
 			m["blocks"].append({"label": w["terms"], "rows": rows or [(w["as_agreed"], "", "")]})
+			# Terms and Conditions print under the payment terms, only when filled in
+			# (hosting paid before go-live, SAL-QTN-2026-00009, Poom 10 Dec 2026).
+			conditions = terms_html(g("terms"))
+			if conditions:
+				m["blocks"].append({"label": w["conditions"], "html": conditions, "rows": []})
 		else:
 			m["date"] = day(g("posting_date"))
 			# Only the total: a "due" headline turns wrong once the invoice is paid, and
