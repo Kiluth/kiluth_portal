@@ -30,6 +30,7 @@ from kiluth_portal.utils.money_docs import (  # noqa: E402
 	language_change_note,
 	method,
 	pick_language,
+	terms_html,
 	tax_id,
 	thai_spans,
 	thai_clusters,
@@ -257,6 +258,22 @@ sentence = "บริษัทพัฒนาซอฟต์แวร์แล�
 check("wrap: Thai the breaker splits into words is left alone", wrap_spans(sentence, breaks=dict_words),
 	f'<span class="kt">{sentence}</span>')
 check("wrap: short Thai is left alone", wrap_spans(th_word, breaks=no_breaks), f'<span class="kt">{th_word}</span>')
+
+# ─── Terms and Conditions on a quotation (SAL-QTN-2026-00009, Poom 10 Dec 2026) ─
+
+TERMS_9 = "รายการเสริม (ไม่บังคับ): Maintenance Plan 1 ปี 6,000 บาท / ชำระค่าบริการก่อนเปิดใช้งานเว็บไซต์ / อ้างอิงเงื่อนไขที่ kiluth.com/terms"
+t9 = build({**QTN_TH, "custom_doc_language": "Thai", "terms": TERMS_9})
+check("terms block after payment terms, Thai label", [b["label"] for b in t9["blocks"]], ["เงื่อนไขการชำระเงิน", "ข้อกำหนดและเงื่อนไข"])
+check("terms text as typed", t9["blocks"][1]["html"], TERMS_9)
+t9e = build({**QTN, "terms": "Pay before go-live."})
+check("terms English label", (t9e["blocks"][1]["label"], t9e["blocks"][1]["html"]), ("Terms and conditions", "Pay before go-live."))
+for empty in (None, "", "  ", "<div class=\"ql-editor read-mode\"><p><br></p></div>"):
+	check(f"no terms block when terms is {empty!r}", len(build({**QTN, "terms": empty})["blocks"]), 1)
+check("terms: editor HTML keeps paragraphs and lists",
+	terms_html('<div class="ql-editor read-mode"><p>Pay <strong>before</strong> go-live.</p><ul><li>Hosting</li></ul></div>'),
+	"<p>Pay <strong>before</strong> go-live.</p><ul><li>Hosting</li></ul>")
+check("terms: plain text keeps line breaks, escapes", terms_html("A & B\n\nC < D"), "A &amp; B<br>C &lt; D")
+check("invoice prints no terms block", [b["label"] for b in build({**INV_228, "terms": "x"})["blocks"]], ["Pay by bank transfer"])
 
 if failures:
 	print("\n".join(failures))
